@@ -1,0 +1,25 @@
+[project]
+name = "jack-black-fletcher"
+version = "0.1.0"
+description = "A turn-based naval warfare simulation"
+authors = [
+    {name = "Jack Black Fletcher Development Team"}
+]
+readme = "README.md"
+requires-python = ">=3.8.1"
+dependencies = [
+    "astral>=3.2",
+    "flask>=2.0.0",
+    "flask-cors>=4.0.0",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "flake8>=6.0.0",
+]
