@@ -8,11 +8,13 @@ for better testing and debugging capabilities.
 
 import math
 from dataclasses import dataclass
-from typing import Optional, Tuple, NamedTuple
+from typing import Optional, Tuple, NamedTuple, TYPE_CHECKING
 
 from .nautical_miles import NauticalMiles
-from .position import Position
 from .bearing import Bearing
+
+if TYPE_CHECKING:
+    from .position import Position
 
 # --- Data Types ---
 class ReducedLatitude(NamedTuple):
@@ -52,14 +54,14 @@ class GeoPosition:
         return result.distance
 
     @classmethod
-    def from_position(cls, position: Position, scale_factor: float = 1.0) -> 'GeoPosition':
+    def from_position(cls, position: 'Position', scale_factor: float = 1.0) -> 'GeoPosition':
         """Convert a game Position to a GeoPosition using a scale factor."""
         return cls(
             latitude=position.y / scale_factor,
             longitude=position.x / scale_factor
         )
 
-    def to_position(self, scale_factor: float = 1.0) -> Position:
+    def to_position(self, scale_factor: float = 1.0) -> 'Position':
         """Convert to a game Position using a scale factor."""
         return Position(
             x=self.longitude * scale_factor,
@@ -315,7 +317,7 @@ def calculate_vincenty_full(pos1: GeoPosition, pos2: GeoPosition) -> VincentyRes
     
     raise ValueError("Vincenty formula failed to converge")
 
-def calculate_vincenty_distance(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> NauticalMiles:
+def calculate_vincenty_distance(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> NauticalMiles:
     """
     Calculate the distance between two game positions using Vincenty's formulae.
     
@@ -332,7 +334,7 @@ def calculate_vincenty_distance(pos1: Position, pos2: Position, scale_factor: fl
     result = calculate_vincenty_full(geo_pos1, geo_pos2)
     return result.distance
 
-def calculate_haversine_distance(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> NauticalMiles:
+def calculate_haversine_distance(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> NauticalMiles:
     """
     Alias for Vincenty distance calculation.
     
@@ -346,7 +348,7 @@ def calculate_haversine_distance(pos1: Position, pos2: Position, scale_factor: f
     """
     return calculate_vincenty_distance(pos1, pos2, scale_factor)
 
-def bearing_between(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> Bearing:
+def bearing_between(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> Bearing:
     """
     Calculate the initial bearing from pos1 to pos2 using Vincenty's formulae.
     

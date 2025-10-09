@@ -2,45 +2,45 @@ import uuid
 from dataclasses import dataclass, field
 from src.backend.models.common.geometry.position import Position
 from src.backend.models.common.geometry.nautical_miles import NauticalMiles
-from src.backend.models.units import UnitType
-from src.backend.models.units.unit_states import UnitState
+from .unit_type import UnitType
+from .unit_states import UnitState
 
 @dataclass
 class Unit:
     # Core identity
-    unit_id: uuid.UUID = field(default_factory=uuid.uuid4)
     name: str
     hull_number: str
     unit_type: UnitType
     faction: str
+    unit_id: uuid.UUID = field(default_factory=uuid.uuid4)
     
     # Physical state
-    current_position: Position
-    target_destination: Position
-    current_speed_knots: NauticalMiles
-    max_speed_knots: NauticalMiles
-    
+    current_position: Position = None  # type: ignore
+    target_destination: Position = None  # type: ignore
+    current_speed_knots: NauticalMiles = NauticalMiles(0)
+    max_speed_knots: NauticalMiles = NauticalMiles(30)
+
     # Combat capabilities
-    current_health: float
-    max_health: float
-    base_weapon_damage: float
-    optimal_weapon_range: NauticalMiles
-    
+    current_health: float = 100.0
+    max_health: float = 100.0
+    base_weapon_damage: float = 50.0
+    optimal_weapon_range: NauticalMiles = NauticalMiles(10)
+
     # Operational state
-    operational_status: UnitState
-    crew_status: str  # e.g., 'surviving', 'rescued', 'captured'
-    
+    operational_status: UnitState = UnitState.OPERATING
+    crew_status: str = 'surviving'  # e.g., 'surviving', 'rescued', 'captured'
+
     # Detection capabilities
-    visual_detection_range: NauticalMiles
-    detection_success_rate: float
-    
+    visual_detection_range: NauticalMiles = NauticalMiles(20)
+    detection_success_rate: float = 0.8
+
     # Resources
-    current_fuel: float
-    max_fuel: float
-    
+    current_fuel: float = 100.0
+    max_fuel: float = 100.0
+
     # Navigation state
-    movement_bearing_degrees: float
-    is_currently_moving: bool
+    movement_bearing_degrees: float = 0.0
+    is_currently_moving: bool = False
     
     def advance_simulation_time(self, time_delta_hours: float) -> None:
         """Move the unit forward through time by updating position and triggering behaviors"""
