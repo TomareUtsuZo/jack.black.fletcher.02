@@ -139,7 +139,8 @@ class NauticalMiles:
         if not isinstance(other, NauticalMiles):
             return False
         import math  # Import locally for tolerance check
-        return math.isclose(self._distance_nm, other._distance_nm, rel_tol=1e-6)
+        # Use absolute tolerance for precise distance comparisons
+        return math.isclose(self._distance_nm, other._distance_nm, abs_tol=1e-9)
     
     def __lt__(self, other: "NauticalMiles") -> bool:
         """Check if this distance is less than another."""
