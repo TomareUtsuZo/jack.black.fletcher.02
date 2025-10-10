@@ -26,7 +26,7 @@ class Unit:
     current_position: Position = None  # type: ignore
     target_destination: Position = None  # type: ignore
     current_speed_knots: NauticalMiles = NauticalMiles(0)
-    max_speed_knots: NauticalMiles = NauticalMiles(30)
+    max_speed_knots: NauticalMiles = NauticalMiles(0)
 
     # Operational state (optional with defaults)
     operational_status: UnitState = UnitState.OPERATING
@@ -34,7 +34,6 @@ class Unit:
 
     # Detection capabilities (optional with defaults)
     visual_detection_range: NauticalMiles = NauticalMiles(20)
-    detection_success_rate: float = 0.8
 
     # Resources (optional with defaults)
     current_fuel: float = 100.0
@@ -44,10 +43,65 @@ class Unit:
     movement_bearing_degrees: float = 0.0
     is_currently_moving: bool = False
 
+    def calculate_detection_probability(self, distance: NauticalMiles) -> float:
+        """
+        Calculate detection probability based on distance from observer.
+
+        On clear sunny day conditions:
+        - 0-5nm: 100% detection probability (guaranteed detection zone)
+        - 5nm-20nm: Linear decay from 100% to 0% detection probability
+        - Beyond 20nm: 0% detection probability
+
+        Args:
+            distance: Distance from observer in nautical miles
+
+        Returns:
+            Detection probability as a float between 0.0 and 1.0
+        """
+        if distance <= NauticalMiles(0):
+            return 1.0  # 100% detection at zero distance or negative (error case)
+
+        distance_nm = distance.value
+        max_range = self.visual_detection_range.value
+        guaranteed_detection_range = 5.0  # 5 nautical miles
+
+        if distance_nm >= max_range:
+            return 0.0  # 0% detection at or beyond maximum range
+
+        if distance_nm <= guaranteed_detection_range:
+            return 1.0  # 100% detection within 5nm
+
+        # Linear decay between 5nm and max_range (20nm)
+        # At 5nm: 100%, at 20nm: 0%
+        # Formula: probability = 1 - ((distance - 5) / (20 - 5))
+        remaining_range = max_range - guaranteed_detection_range
+        distance_from_guarantee = distance_nm - guaranteed_detection_range
+
+        return 1.0 - (distance_from_guarantee / remaining_range)
+
+    def will_detect_at_distance(self, distance: NauticalMiles) -> bool:
+        """
+        Determine if unit will detect another unit at given distance.
+
+        This method uses the detection probability and can be extended
+        to include random chance and environmental factors.
+
+        Args:
+            distance: Distance to target in nautical miles
+
+        Returns:
+            True if detection occurs, False otherwise
+        """
+        import random
+        probability = self.calculate_detection_probability(distance)
+        return random.random() < probability
+
     def __post_init__(self) -> None:
         """Validate that required combat properties are properly set."""
         # This prevents creating units without explicit combat configuration
-        if not hasattr(self, '_combat_initialized'):
+        # Check if combat properties are set (not relying on defaults)
+        if (self.current_health == 0 or self.max_health == 0 or
+            self.base_weapon_damage == 0 or self.optimal_weapon_range.value == 0):
             raise ValueError(
                 "Units must be created using Unit.create() with explicit combat configuration"
             )
@@ -93,8 +147,6 @@ class Unit:
             optimal_weapon_range=NauticalMiles(combat_config['optimal_weapon_range']),
             # unit_id will use default_factory, other fields use defaults
         )
-        # Mark as properly initialized
-        unit._combat_initialized = True
         return unit
 
     def advance_simulation_time(self, time_delta_hours: float) -> None:
