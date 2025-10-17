@@ -19,6 +19,9 @@ class Unit:
     base_weapon_damage: float
     optimal_weapon_range: NauticalMiles
 
+    # Detection capabilities (required - no defaults)
+    guaranteed_detection_range: NauticalMiles  # 100% detection probability within this range
+
     # Core identity with defaults
     unit_id: uuid.UUID = field(default_factory=uuid.uuid4)
 
@@ -48,9 +51,9 @@ class Unit:
         Calculate detection probability based on distance from observer.
 
         On clear sunny day conditions:
-        - 0-5nm: 100% detection probability (guaranteed detection zone)
-        - 5nm-20nm: Linear decay from 100% to 0% detection probability
-        - Beyond 20nm: 0% detection probability
+        - 0 to guaranteed_detection_range: 100% detection probability
+        - guaranteed_detection_range to visual_detection_range: Linear decay from 100% to 0%
+        - Beyond visual_detection_range: 0% detection probability
 
         Args:
             distance: Distance from observer in nautical miles
@@ -63,19 +66,18 @@ class Unit:
 
         distance_nm = distance.value
         max_range = self.visual_detection_range.value
-        guaranteed_detection_range = 5.0  # 5 nautical miles
+        guaranteed_range = self.guaranteed_detection_range.value
 
         if distance_nm >= max_range:
             return 0.0  # 0% detection at or beyond maximum range
 
-        if distance_nm <= guaranteed_detection_range:
-            return 1.0  # 100% detection within 5nm
+        if distance_nm <= guaranteed_range:
+            return 1.0  # 100% detection within guaranteed range
 
-        # Linear decay between 5nm and max_range (20nm)
-        # At 5nm: 100%, at 20nm: 0%
-        # Formula: probability = 1 - ((distance - 5) / (20 - 5))
-        remaining_range = max_range - guaranteed_detection_range
-        distance_from_guarantee = distance_nm - guaranteed_detection_range
+        # Linear decay between guaranteed range and max_range
+        # At guaranteed range: 100%, at max_range: 0%
+        remaining_range = max_range - guaranteed_range
+        distance_from_guarantee = distance_nm - guaranteed_range
 
         return 1.0 - (distance_from_guarantee / remaining_range)
 
@@ -117,11 +119,12 @@ class Unit:
             hull_number: Unique hull/identification number
             unit_type: Type of unit (ship, submarine, etc.)
             faction: Which side the unit belongs to
-            combat_config: Dictionary with required combat properties:
+            combat_config: Dictionary with required combat and detection properties:
                 - current_health: float
                 - max_health: float
                 - base_weapon_damage: float
                 - optimal_weapon_range: float (will be converted to NauticalMiles)
+                - guaranteed_detection_range: float (will be converted to NauticalMiles)
 
         Returns:
             A new Unit instance with validated combat configuration
@@ -129,13 +132,13 @@ class Unit:
         Raises:
             ValueError: If required combat properties are missing or invalid
         """
-        # Validate required combat properties
-        required_keys = ['current_health', 'max_health', 'base_weapon_damage', 'optimal_weapon_range']
+        # Validate required combat and detection properties
+        required_keys = ['current_health', 'max_health', 'base_weapon_damage', 'optimal_weapon_range', 'guaranteed_detection_range']
         for key in required_keys:
             if key not in combat_config:
-                raise ValueError(f"Missing required combat property: {key}")
+                raise ValueError(f"Missing required property: {key}")
 
-        # Create unit with explicit combat configuration
+        # Create unit with explicit configuration
         unit = cls(
             name=name,
             hull_number=hull_number,
@@ -145,6 +148,7 @@ class Unit:
             max_health=combat_config['max_health'],
             base_weapon_damage=combat_config['base_weapon_damage'],
             optimal_weapon_range=NauticalMiles(combat_config['optimal_weapon_range']),
+            guaranteed_detection_range=NauticalMiles(combat_config['guaranteed_detection_range']),
             # unit_id will use default_factory, other fields use defaults
         )
         return unit

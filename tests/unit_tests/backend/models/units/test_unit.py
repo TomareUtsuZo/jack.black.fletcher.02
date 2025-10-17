@@ -14,7 +14,8 @@ def test_unit_initialization():
         'current_health': 1000.0,
         'max_health': 1000.0,
         'base_weapon_damage': 50.0,
-        'optimal_weapon_range': 10.0
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 5.0  # 5nm guaranteed detection
     }
     unit = Unit.create(
         name='Test Ship',
@@ -34,7 +35,8 @@ def test_unit_initialize_method():
         'current_health': 1500.0,
         'max_health': 1500.0,
         'base_weapon_damage': 75.0,
-        'optimal_weapon_range': 15.0
+        'optimal_weapon_range': 15.0,
+        'guaranteed_detection_range': 4.0  # 4nm guaranteed detection for this unit type
     }
     unit = Unit.create(
         name='Original Ship',
@@ -52,8 +54,8 @@ def test_unit_initialize_method():
 
 def test_unit_creation_requires_combat_config():
     """Test that units cannot be created without explicit combat configuration."""
-    with pytest.raises(ValueError, match="Units must be created using Unit.create"):
-        # This should fail because we're not using the factory method
+    with pytest.raises(TypeError, match="missing 5 required positional arguments"):
+        # This should fail because we're not using the factory method and missing required parameters
         Unit(name='Invalid Ship', hull_number='IS-001', unit_type=UnitType.DESTROYER, faction='Allied')
 
 def test_unit_create_validates_combat_config():
@@ -62,10 +64,11 @@ def test_unit_create_validates_combat_config():
     incomplete_config = {
         'max_health': 1000.0,
         'base_weapon_damage': 50.0,
-        'optimal_weapon_range': 10.0
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 5.0
     }
 
-    with pytest.raises(ValueError, match="Missing required combat property: current_health"):
+    with pytest.raises(ValueError, match="Missing required property: current_health"):
         Unit.create(
             name='Test Ship',
             hull_number='TS-001',
@@ -80,7 +83,8 @@ def test_detection_probability_calculation():
         'current_health': 1000.0,
         'max_health': 1000.0,
         'base_weapon_damage': 50.0,
-        'optimal_weapon_range': 10.0
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 3.0  # 3nm guaranteed detection for this test
     }
     unit = Unit.create(
         name='Test Ship',
@@ -94,18 +98,18 @@ def test_detection_probability_calculation():
     prob_zero = unit.calculate_detection_probability(NauticalMiles(0))
     assert prob_zero == 1.0
 
-    # Test within guaranteed detection range (0-5nm, should be 100%)
-    prob_guarantee_1 = unit.calculate_detection_probability(NauticalMiles(3))
+    # Test within guaranteed detection range (0-3nm, should be 100%)
+    prob_guarantee_1 = unit.calculate_detection_probability(NauticalMiles(2))
     assert prob_guarantee_1 == 1.0
-    prob_guarantee_2 = unit.calculate_detection_probability(NauticalMiles(5))
+    prob_guarantee_2 = unit.calculate_detection_probability(NauticalMiles(3))
     assert prob_guarantee_2 == 1.0
 
-    # Test at transition point (just after 5nm)
-    prob_transition = unit.calculate_detection_probability(NauticalMiles(5.1))
-    assert prob_transition < 1.0  # Should be less than 100% after 5nm
+    # Test at transition point (just after 3nm)
+    prob_transition = unit.calculate_detection_probability(NauticalMiles(3.1))
+    assert prob_transition < 1.0  # Should be less than 100% after 3nm
 
-    # Test at midpoint of probabilistic range (5nm + 7.5nm = 12.5nm)
-    prob_mid = unit.calculate_detection_probability(NauticalMiles(12.5))
+    # Test at midpoint of probabilistic range (3nm + 8.5nm = 11.5nm should be ~50%)
+    prob_mid = unit.calculate_detection_probability(NauticalMiles(11.5))
     assert abs(prob_mid - 0.5) < 0.01  # Should be roughly 50%
 
     # Test at max range (should be 0%)
@@ -122,7 +126,8 @@ def test_detection_at_distance():
         'current_health': 1000.0,
         'max_health': 1000.0,
         'base_weapon_damage': 50.0,
-        'optimal_weapon_range': 10.0
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 4.0  # 4nm guaranteed detection
     }
     unit = Unit.create(
         name='Test Ship',
@@ -132,13 +137,13 @@ def test_detection_at_distance():
         combat_config=combat_config
     )
 
-    # At close range (within 5nm), detection should always succeed
-    close_distance = NauticalMiles(3)  # Within guaranteed detection range
+    # At close range (within 4nm), detection should always succeed
+    close_distance = NauticalMiles(3)  # Within guaranteed detection range (4nm)
     detection_attempts = [unit.will_detect_at_distance(close_distance) for _ in range(100)]
 
-    # Should detect 100% of the time within 5nm
+    # Should detect 100% of the time within 4nm
     detection_rate = sum(detection_attempts) / len(detection_attempts)
-    assert detection_rate == 1.0  # Should detect 100% of the time within 5nm
+    assert detection_rate == 1.0  # Should detect 100% of the time within 4nm
 
     # At far range (near max range), detection should rarely succeed
     far_distance = NauticalMiles(18)  # Near max range (probability ~15%)
@@ -196,7 +201,8 @@ if __name__ == "__main__":
         'current_health': 1000.0,
         'max_health': 1000.0,
         'base_weapon_damage': 50.0,
-        'optimal_weapon_range': 10.0
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 5.0  # 5nm guaranteed detection for demo
     }
     demo_unit = Unit.create(
         name='Demo Ship',
@@ -216,3 +222,6 @@ if __name__ == "__main__":
         attempts = [demo_unit.will_detect_at_distance(distance) for _ in range(10)]
         success_rate = sum(attempts) / len(attempts)
         print(f"{dist:8} | {prob:11.3f} | {success_rate:14.1%}")
+
+    print(f"\nDemo unit guaranteed detection range: {demo_unit.guaranteed_detection_range.value} nm")
+    print(f"Demo unit max visual detection range: {demo_unit.visual_detection_range.value} nm")
