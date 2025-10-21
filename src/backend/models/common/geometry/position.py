@@ -18,7 +18,8 @@ geometric calculations module to maintain single responsibility principle.
 
 from dataclasses import dataclass
 from typing import Tuple, Dict, Mapping
-from src.backend.models.common.geometry.vincenty import calculate_vincenty_distance, NauticalMiles  # Import for accurate distance
+from src.backend.models.common.geometry.vincenty import calculate_vincenty_distance, NauticalMiles, calculate_vincenty_direct, GeoPosition
+from src.backend.models.common.geometry.bearing import Bearing
 
 @dataclass(frozen=True)
 class Position:
@@ -50,6 +51,11 @@ class Position:
     def distance_to(self, other: 'Position') -> NauticalMiles:
         """Calculate distance to another position using Vincenty's formulae for accuracy."""
         return calculate_vincenty_distance(self, other, scale_factor=1.0)  # Use default scale factor; adjust as needed
+
+    def move(self, bearing: Bearing, distance: NauticalMiles, scale_factor: float = 1.0) -> 'Position':
+        geo = GeoPosition.from_position(self, scale_factor)
+        new_geo, _ = calculate_vincenty_direct(geo, bearing, distance)
+        return new_geo.to_position(scale_factor)
 
     @classmethod
     def from_tuple(cls, coords: Tuple[float, float]) -> 'Position':

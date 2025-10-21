@@ -8,11 +8,13 @@ for better testing and debugging capabilities.
 
 import math
 from dataclasses import dataclass
-from typing import Optional, Tuple, NamedTuple
+from typing import Optional, Tuple, NamedTuple, TYPE_CHECKING
 
 from .nautical_miles import NauticalMiles
-from .position import Position
 from .bearing import Bearing
+
+if TYPE_CHECKING:
+    from .position import Position
 
 # --- Data Types ---
 class ReducedLatitude(NamedTuple):
@@ -52,14 +54,14 @@ class GeoPosition:
         return result.distance
 
     @classmethod
-    def from_position(cls, position: Position, scale_factor: float = 1.0) -> 'GeoPosition':
+    def from_position(cls, position: 'Position', scale_factor: float = 1.0) -> 'GeoPosition':
         """Convert a game Position to a GeoPosition using a scale factor."""
         return cls(
             latitude=position.y / scale_factor,
             longitude=position.x / scale_factor
         )
 
-    def to_position(self, scale_factor: float = 1.0) -> Position:
+    def to_position(self, scale_factor: float = 1.0) -> 'Position':
         """Convert to a game Position using a scale factor."""
         return Position(
             x=self.longitude * scale_factor,
@@ -315,7 +317,7 @@ def calculate_vincenty_full(pos1: GeoPosition, pos2: GeoPosition) -> VincentyRes
     
     raise ValueError("Vincenty formula failed to converge")
 
-def calculate_vincenty_distance(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> NauticalMiles:
+def calculate_vincenty_distance(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> NauticalMiles:
     """
     Calculate the distance between two game positions using Vincenty's formulae.
     
@@ -332,7 +334,7 @@ def calculate_vincenty_distance(pos1: Position, pos2: Position, scale_factor: fl
     result = calculate_vincenty_full(geo_pos1, geo_pos2)
     return result.distance
 
-def calculate_haversine_distance(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> NauticalMiles:
+def calculate_haversine_distance(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> NauticalMiles:
     """
     Alias for Vincenty distance calculation.
     
@@ -346,7 +348,7 @@ def calculate_haversine_distance(pos1: Position, pos2: Position, scale_factor: f
     """
     return calculate_vincenty_distance(pos1, pos2, scale_factor)
 
-def bearing_between(pos1: Position, pos2: Position, scale_factor: float = 1.0) -> Bearing:
+def bearing_between(pos1: 'Position', pos2: 'Position', scale_factor: float = 1.0) -> Bearing:
     """
     Calculate the initial bearing from pos1 to pos2 using Vincenty's formulae.
     
@@ -362,3 +364,43 @@ def bearing_between(pos1: Position, pos2: Position, scale_factor: float = 1.0) -
     geo_pos2 = GeoPosition.from_position(pos2, scale_factor)
     result = calculate_vincenty_full(geo_pos1, geo_pos2)
     return result.initial_bearing 
+
+def calculate_vincenty_direct(pos: GeoPosition, initial_bearing: Bearing, distance: NauticalMiles) -> Tuple[GeoPosition, Bearing]:
+    d = distance.value * METERS_PER_NAUTICAL_MILE
+    lat1 = math.radians(pos.latitude)
+    lon1 = math.radians(pos.longitude)
+    alpha1 = math.radians(initial_bearing.value)
+    sinAlpha1 = math.sin(alpha1)
+    cosAlpha1 = math.cos(alpha1)
+    tanU1 = (1 - WGS84_F) * math.tan(lat1)
+    cosU1 = 1 / math.sqrt(1 + tanU1**2)
+    sinU1 = tanU1 * cosU1
+    sigma1 = math.atan2(tanU1, cosAlpha1)
+    sinAlpha = cosU1 * sinAlpha1
+    cosSqAlpha = 1 - sinAlpha**2
+    uSq = cosSqAlpha * (WGS84_A**2 - WGS84_B**2) / (WGS84_B**2)
+    A = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)))
+    B = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)))
+    sigma = d / (WGS84_B * A)
+    sigmaP = 2 * math.pi
+    while abs(sigma - sigmaP) > 1e-12:
+        cos2SigmaM = math.cos(2 * sigma1 + sigma)
+        sinSigma = math.sin(sigma)
+        cosSigma = math.cos(sigma)
+        deltaSigma = B * sinSigma * (cos2SigmaM + B / 4 * (cosSigma * (-1 + 2 * cos2SigmaM**2) - B / 6 * cos2SigmaM * (-3 + 4 * sinSigma**2) * (-3 + 4 * cos2SigmaM**2)))
+        sigmaP = sigma
+        sigma = d / (WGS84_B * A) + deltaSigma
+    tmp = sinU1 * sinSigma - cosU1 * cosSigma * cosAlpha1
+    lat2 = math.atan2(sinU1 * cosSigma + cosU1 * sinSigma * cosAlpha1, (1 - WGS84_F) * math.sqrt(sinAlpha**2 + tmp**2))
+    lambda_ = math.atan2(sinSigma * sinAlpha1, cosU1 * cosSigma - sinU1 * sinSigma * cosAlpha1)
+    C = WGS84_F / 16 * cosSqAlpha * (4 + WGS84_F * (4 - 3 * cosSqAlpha))
+    L = lambda_ - (1 - C) * WGS84_F * sinAlpha * (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM**2)))
+    lon2 = lon1 + L
+    lon2 = normalize_radians(lon2)
+    lat2_deg = math.degrees(lat2)
+    lon2_deg = math.degrees(lon2)
+    alpha2 = math.atan2(sinAlpha, -tmp)
+    alpha2 = normalize_radians(alpha2 + math.pi)
+    alpha2_deg = normalize_degrees(math.degrees(alpha2))
+    new_pos = GeoPosition(lat2_deg, lon2_deg)
+    return new_pos, Bearing(alpha2_deg) 
