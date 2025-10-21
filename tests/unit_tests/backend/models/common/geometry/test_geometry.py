@@ -35,7 +35,8 @@ from src.backend.models.common.geometry.vincenty import (
     calculate_vincenty_full,
     GeoPosition,
     VincentyResult,
-    ReducedLatitude
+    ReducedLatitude,
+    calculate_vincenty_direct
 )
 
 
@@ -341,6 +342,29 @@ class TestPosition:
         # Should be approximately 1 nautical mile
         assert 0.9 <= distance.value <= 1.1
 
+    def test_position_move_basic(self):
+        start = Position(0, 0)
+        bearing = Bearing(90)  # East
+        distance = NauticalMiles(10)
+        new_pos = start.move(bearing, distance)
+        assert new_pos.x == pytest.approx(10, abs=1e-3)  # Roughly 10 units east (simple case)
+        assert new_pos.y == pytest.approx(0, abs=1e-3)
+
+    def test_position_move_north(self):
+        start = Position(0, 0)
+        bearing = Bearing(0)  # North
+        distance = NauticalMiles(10)
+        new_pos = start.move(bearing, distance)
+        assert new_pos.x == pytest.approx(0, abs=1e-3)
+        assert new_pos.y == pytest.approx(10, abs=1e-3)  # Assuming y is north
+
+    def test_position_move_zero_distance(self):
+        start = Position(0, 0)
+        bearing = Bearing(45)
+        distance = NauticalMiles(0)
+        new_pos = start.move(bearing, distance)
+        assert new_pos == start
+
 
 class TestVincentyCalculations:
     """Test cases for Vincenty distance and bearing calculations."""
@@ -453,6 +477,37 @@ class TestVincentyCalculations:
         assert result.initial_bearing == initial_bearing
         assert result.final_bearing == final_bearing
 
+    def test_calculate_vincenty_full(self):
+        """Test full Vincenty calculation."""
+        geo_pos1 = GeoPosition(45.0, -122.0)
+        geo_pos2 = GeoPosition(46.0, -121.0)
+
+        result = calculate_vincenty_full(geo_pos1, geo_pos2)
+
+        assert isinstance(result, VincentyResult)
+        assert isinstance(result.distance, NauticalMiles)
+        assert isinstance(result.initial_bearing, Bearing)
+        assert isinstance(result.final_bearing, Bearing)
+        assert result.distance.value >= 0
+
+    def test_calculate_vincenty_direct(self):
+        start_geo = GeoPosition(0, 0)
+        bearing = Bearing(90)
+        distance = NauticalMiles(10)
+        new_geo, final_bearing = calculate_vincenty_direct(start_geo, bearing, distance)
+        assert new_geo.longitude == pytest.approx(0.089932, abs=1e-6)  # Approx conversion for 10nm east at equator
+        assert new_geo.latitude == pytest.approx(0, abs=1e-6)
+        assert final_bearing.value == pytest.approx(90, abs=1e-3)  # Bearing should remain similar for short distance
+
+    def test_calculate_vincenty_direct_180_degrees(self):
+        start_geo = GeoPosition(0, 0)
+        bearing = Bearing(180)  # South
+        distance = NauticalMiles(10)
+        new_geo, final_bearing = calculate_vincenty_direct(start_geo, bearing, distance)
+        assert new_geo.longitude == pytest.approx(0, abs=1e-6)
+        assert new_geo.latitude == pytest.approx(-0.089932, abs=1e-6)
+        assert final_bearing.value == pytest.approx(180, abs=1e-3)
+
 
 class TestCoordinateTransformations:
     """Test coordinate transformation utilities."""
@@ -536,16 +591,3 @@ class TestCoordinateTransformations:
         )
 
         assert isinstance(bearing, Bearing)
-
-    def test_calculate_vincenty_full(self):
-        """Test full Vincenty calculation."""
-        geo_pos1 = GeoPosition(45.0, -122.0)
-        geo_pos2 = GeoPosition(46.0, -121.0)
-
-        result = calculate_vincenty_full(geo_pos1, geo_pos2)
-
-        assert isinstance(result, VincentyResult)
-        assert isinstance(result.distance, NauticalMiles)
-        assert isinstance(result.initial_bearing, Bearing)
-        assert isinstance(result.final_bearing, Bearing)
-        assert result.distance.value >= 0

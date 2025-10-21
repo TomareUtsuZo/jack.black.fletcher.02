@@ -6,6 +6,7 @@ from typing import Callable, List, Optional, Sequence
 from src.backend.models.common.time.game_time import GameTime, GameDuration, GameTimeManager
 from src.backend.models.common.time.game_scheduler import GameScheduler
 from src.backend.models.game.state import GameState, GameSpeed
+from src.backend.models.units.unit import Unit
 
 
 @dataclass
@@ -29,7 +30,7 @@ class GameStateMachine:
     _last_tick_wall_time: Optional[float] = field(default=None, init=False)
 
     # Unit storage (read-only externally). For now, store a sequence and mutate via GSM only.
-    _units: List[object] = field(default_factory=list, init=False)
+    _units: List[Unit] = field(default_factory=list, init=False)
 
     # Optional hooks
     _on_state_change: List[Callable[[GameState], None]] = field(default_factory=list, init=False)
@@ -90,7 +91,7 @@ class GameStateMachine:
         with self._lock:
             return self.time_manager.time_now
 
-    def get_units_snapshot(self) -> Sequence[object]:
+    def get_units_snapshot(self) -> Sequence[Unit]:
         with self._lock:
             return tuple(self._units)
 
@@ -124,7 +125,7 @@ class GameStateMachine:
             self.time_manager.advance_time(GameDuration.from_minutes(advance_minutes))
 
             # Update units (placeholder hook for future systems). GSM is sole mutator.
-            self._update_units_for_tick()
+            self._update_units_for_tick(advance_minutes)
 
             # Callbacks
             for cb in self._on_tick_completed:
@@ -133,10 +134,9 @@ class GameStateMachine:
                 except Exception:
                     pass
 
-    def _update_units_for_tick(self) -> None:
-        # Placeholder for movement/combat/detection systems
-        # This method intentionally left minimal; GSM remains the sole mutator site.
-        return
+    def _update_units_for_tick(self, time_delta_minutes: float) -> None:
+        for unit in self._units:
+            unit.advance_simulation_time(time_delta_minutes / 60)
 
     # ---- Event registration (optional) ----
     def on_state_change(self, callback: Callable[[GameState], None]) -> None:

@@ -7,6 +7,25 @@ from src.backend.models.units.unit import Unit  # Import the Unit class for test
 from src.backend.models.units.unit_type import UnitType  # Import the UnitType enum for testing
 from src.backend.models.units.unit_states import UnitState  # Import the UnitState enum for testing
 from src.backend.models.common.geometry.nautical_miles import NauticalMiles  # Import NauticalMiles for testing
+from src.backend.models.common.geometry import Position, bearing_between, Bearing
+
+@pytest.fixture
+def sample_unit():
+    combat_config = {
+        'current_health': 1000.0,
+        'max_health': 1000.0,
+        'base_weapon_damage': 50.0,
+        'optimal_weapon_range': 10.0,
+        'guaranteed_detection_range': 5.0
+    }
+    unit = Unit.create(
+        name='Test Ship',
+        hull_number='TS-001',
+        unit_type=UnitType.DESTROYER,
+        faction='Allied',
+        combat_config=combat_config
+    )
+    return unit
 
 def test_unit_initialization():
     """Test the initialization of a Unit object using factory method."""
@@ -152,6 +171,59 @@ def test_detection_at_distance():
     # Should rarely detect at far range (probability ~15%)
     detection_rate_far = sum(detection_attempts_far) / len(detection_attempts_far)
     assert detection_rate_far < 0.3  # Should detect <30% of the time at 18nm
+
+def test_advance_simulation_time_no_movement(sample_unit):
+    sample_unit.is_currently_moving = False
+    initial_position = Position(0, 0)
+    sample_unit.current_position = initial_position
+    sample_unit.advance_simulation_time(1.0)
+    assert sample_unit.current_position == initial_position
+    assert not sample_unit.is_currently_moving
+
+def test_advance_simulation_time_no_destination(sample_unit):
+    sample_unit.is_currently_moving = True
+    sample_unit.current_position = Position(0, 0)
+    sample_unit.target_destination = None
+    sample_unit.advance_simulation_time(1.0)
+    assert sample_unit.current_position == Position(0, 0)
+    assert sample_unit.is_currently_moving  # Remains true, but no movement occurs
+
+def test_advance_simulation_time_partial_movement(sample_unit):
+    sample_unit.is_currently_moving = True
+    sample_unit.current_position = Position(0, 0)
+    sample_unit.target_destination = Position(10, 0)  # 10 units east, but we'll use speed to move partially
+    sample_unit.current_speed_knots = NauticalMiles(20)  # 20 knots = 20 nm/hour
+    sample_unit.advance_simulation_time(0.25)  # 15 minutes = 0.25 hours -> should move 5 nm
+    expected_bearing = bearing_between(Position(0, 0), Position(10, 0))
+    expected_position = Position(0, 0).move(expected_bearing, NauticalMiles(5))
+    assert sample_unit.current_position.x == pytest.approx(expected_position.x, abs=1e-6)
+    assert sample_unit.current_position.y == pytest.approx(expected_position.y, abs=1e-6)
+    assert sample_unit.movement_bearing_degrees == pytest.approx(expected_bearing.value, abs=1e-6)
+    assert sample_unit.is_currently_moving
+
+def test_advance_simulation_time_exact_arrival(sample_unit):
+    sample_unit.is_currently_moving = True
+    sample_unit.current_position = Position(0, 0)
+    sample_unit.target_destination = Position(10, 0)
+    sample_unit.current_speed_knots = NauticalMiles(20)
+    # Distance is ~10 nm (assuming scale), time to cover 10 nm at 20 knots = 0.5 hours
+    # But since we're using geodesic, actual distance might vary slightly, but for test assume simple
+    sample_unit.advance_simulation_time(0.5)
+    assert sample_unit.current_position == sample_unit.target_destination
+    assert sample_unit.target_destination is None
+    assert not sample_unit.is_currently_moving
+    assert sample_unit.movement_bearing_degrees == 0.0
+
+def test_advance_simulation_time_overshoot(sample_unit):
+    sample_unit.is_currently_moving = True
+    sample_unit.current_position = Position(0, 0)
+    sample_unit.target_destination = Position(10, 0)
+    sample_unit.current_speed_knots = NauticalMiles(20)
+    sample_unit.advance_simulation_time(1.0)  # Would move 20 nm, but destination is ~10 nm
+    assert sample_unit.current_position == sample_unit.target_destination
+    assert sample_unit.target_destination is None
+    assert not sample_unit.is_currently_moving
+    assert sample_unit.movement_bearing_degrees == 0.0
 
 # Simple test runner for demonstration
 if __name__ == "__main__":
