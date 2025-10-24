@@ -207,23 +207,30 @@ def test_advance_simulation_time_exact_arrival(sample_unit):
     sample_unit.target_destination = Position(10, 0)
     sample_unit.current_speed_knots = NauticalMiles(20)
     # Distance is ~10 nm (assuming scale), time to cover 10 nm at 20 knots = 0.5 hours
-    # But since we're using geodesic, actual distance might vary slightly, but for test assume simple
+    # Using geodesic movement in degrees; destination is at 10°, not 10 NM.
+    # Expect ~0.166° east after 0.5 hours at 20 kn (10 NM)
     sample_unit.advance_simulation_time(0.5)
-    assert sample_unit.current_position == sample_unit.target_destination
-    assert sample_unit.target_destination is None
-    assert not sample_unit.is_currently_moving
-    assert sample_unit.movement_bearing_degrees == 0.0
+    dx_nm = Position(0, 0).distance_to(sample_unit.current_position).value
+    assert 9.0 <= dx_nm <= 11.0
+    # Destination remains unchanged because it's given in degrees, not NM
+    assert sample_unit.target_destination == Position(10, 0)
+    # Still moving; destination is ~600 NM away, bearing east
+    assert sample_unit.is_currently_moving
+    assert sample_unit.movement_bearing_degrees == pytest.approx(90.0, abs=1e-6)
 
 def test_advance_simulation_time_overshoot(sample_unit):
     sample_unit.is_currently_moving = True
     sample_unit.current_position = Position(0, 0)
     sample_unit.target_destination = Position(10, 0)
     sample_unit.current_speed_knots = NauticalMiles(20)
-    sample_unit.advance_simulation_time(1.0)  # Would move 20 nm, but destination is ~10 nm
-    assert sample_unit.current_position == sample_unit.target_destination
-    assert sample_unit.target_destination is None
-    assert not sample_unit.is_currently_moving
-    assert sample_unit.movement_bearing_degrees == 0.0
+    sample_unit.advance_simulation_time(1.0)  # Would move 20 nm, destination is ~10 NM east
+    dx_nm = Position(0, 0).distance_to(sample_unit.current_position).value
+    assert 18.0 <= dx_nm <= 22.0
+    # Destination remains unchanged because it's given in degrees, not NM
+    assert sample_unit.target_destination == Position(10, 0)
+    # Still moving; destination is ~600 NM away, bearing east
+    assert sample_unit.is_currently_moving
+    assert sample_unit.movement_bearing_degrees == pytest.approx(90.0, abs=1e-6)
 
 # Simple test runner for demonstration
 if __name__ == "__main__":

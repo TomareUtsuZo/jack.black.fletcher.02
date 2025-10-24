@@ -7,7 +7,7 @@ Tests the GameTime, GameDuration, DayNightCycle, and GameTimeManager classes.
 import pytest
 import sys
 import os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../../..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../../../..')))
 
 from datetime import datetime, timezone, timedelta
 from src.backend.models.common.time.game_time import GameTime, GameDuration, GameTimeManager

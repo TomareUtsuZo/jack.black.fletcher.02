@@ -63,6 +63,7 @@ class GeoPosition:
 
     def to_position(self, scale_factor: float = 1.0) -> 'Position':
         """Convert to a game Position using a scale factor."""
+        from .position import Position  # local import to avoid circular dependency in runtime
         return Position(
             x=self.longitude * scale_factor,
             y=self.latitude * scale_factor
@@ -77,12 +78,12 @@ METERS_PER_NAUTICAL_MILE = 1852.0  # Conversion factor from meters to nautical m
 
 # --- Basic math operations ---
 def normalize_radians(angle_rad: float) -> float:
-    """Normalize angle to -π to π."""
-    while angle_rad > math.pi:
-        angle_rad -= 2 * math.pi
-    while angle_rad < -math.pi:
-        angle_rad += 2 * math.pi
-    return angle_rad
+    """Normalize angle to [0, 2π)."""
+    two_pi = 2 * math.pi
+    angle = angle_rad % two_pi
+    if angle < 0:
+        angle += two_pi
+    return angle
 
 def degrees_to_radians(degrees: float) -> float:
     """Convert degrees to radians."""
@@ -103,7 +104,7 @@ def calculate_reduced_latitude(lat_rad: float) -> ReducedLatitude:
     cos_lat = math.cos(lat_rad)
     
     # U = arctan((1-f) * tan(lat))
-    U = math.atan((1 - WGS84_F) * sin_lat / cos_lat)
+    U = math.atan2((1 - WGS84_F) * sin_lat, cos_lat)
     sin_U = math.sin(U)
     cos_U = math.cos(U)
     
@@ -400,7 +401,7 @@ def calculate_vincenty_direct(pos: GeoPosition, initial_bearing: Bearing, distan
     lat2_deg = math.degrees(lat2)
     lon2_deg = math.degrees(lon2)
     alpha2 = math.atan2(sinAlpha, -tmp)
-    alpha2 = normalize_radians(alpha2 + math.pi)
+    alpha2 = normalize_radians(alpha2)
     alpha2_deg = normalize_degrees(math.degrees(alpha2))
     new_pos = GeoPosition(lat2_deg, lon2_deg)
     return new_pos, Bearing(alpha2_deg) 

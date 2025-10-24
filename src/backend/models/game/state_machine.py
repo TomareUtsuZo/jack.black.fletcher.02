@@ -7,6 +7,8 @@ from src.backend.models.common.time.game_time import GameTime, GameDuration, Gam
 from src.backend.models.common.time.game_scheduler import GameScheduler
 from src.backend.models.game.state import GameState, GameSpeed
 from src.backend.models.units.unit import Unit
+from src.backend.models.common.time.day_night import DayNightCycle
+from src.backend.models.common.weather import WeatherSystem, WeatherZone
 
 
 @dataclass
@@ -31,6 +33,9 @@ class GameStateMachine:
 
     # Unit storage (read-only externally). For now, store a sequence and mutate via GSM only.
     _units: List[Unit] = field(default_factory=list, init=False)
+
+    # Weather system (localized zones)
+    _weather_system: WeatherSystem = field(default_factory=WeatherSystem, init=False)
 
     # Optional hooks
     _on_state_change: List[Callable[[GameState], None]] = field(default_factory=list, init=False)
@@ -74,6 +79,23 @@ class GameStateMachine:
     def set_speed(self, minutes_per_second: float) -> None:
         with self._lock:
             self._speed = GameSpeed(minutes_per_second)
+
+    # ---- Weather management ----
+    def set_weather_system(self, weather_system: WeatherSystem) -> None:
+        with self._lock:
+            self._weather_system = weather_system
+
+    def add_weather_zone(self, zone: WeatherZone) -> None:
+        with self._lock:
+            self._weather_system.add_zone(zone)
+
+    def remove_weather_zone(self, zone: WeatherZone) -> None:
+        with self._lock:
+            self._weather_system.remove_zone(zone)
+
+    def set_weather_zones(self, zones: List[WeatherZone]) -> None:
+        with self._lock:
+            self._weather_system.set_zones(zones)
 
     # ---- Public API (Queries) ----
     def get_status(self) -> dict:
@@ -137,6 +159,60 @@ class GameStateMachine:
     def _update_units_for_tick(self, time_delta_minutes: float) -> None:
         for unit in self._units:
             unit.advance_simulation_time(time_delta_minutes / 60)
+
+        # After movement, perform detection based on day/night, moon, and weather
+        self._perform_detection_step()
+
+    def _perform_detection_step(self) -> None:
+        """Update each unit's detected targets considering environment and weather."""
+        current_time = self.time_manager.time_now
+
+        # Clear detections before recomputing
+        for unit in self._units:
+            unit.clear_detections()
+
+        for i, observer in enumerate(self._units):
+            pos = observer.current_position
+            if pos is None:
+                continue
+
+            # Use y as latitude and x as longitude per current coordinate mapping
+            cycle = DayNightCycle(latitude=pos.y, longitude=pos.x)
+            day_night_range = cycle.get_detection_range(current_time, observer.visual_detection_range)
+
+            # Local weather factor 0..1 at observer's position
+            weather_factor = self._weather_system.get_visibility_factor(pos, current_time)
+
+            # Effective ranges after weather
+            effective_visual = day_night_range * weather_factor
+            # Cap guaranteed by effective visual range
+            eff_guaranteed_value = min(observer.guaranteed_detection_range.value, effective_visual.value)
+
+            for j, target in enumerate(self._units):
+                if i == j:
+                    continue
+                tpos = target.current_position
+                if tpos is None:
+                    continue
+
+                distance = pos.distance_to(tpos)
+
+                # Always detect within effective guaranteed range
+                if distance.value <= eff_guaranteed_value:
+                    observer.add_detection(target.unit_id)
+                    continue
+
+                # Probabilistic detection between guaranteed and visual
+                if distance.value <= effective_visual.value:
+                    remaining = max(0.0, effective_visual.value - eff_guaranteed_value)
+                    base_prob = 1.0 if remaining == 0.0 else 1.0 - ((distance.value - eff_guaranteed_value) / remaining)
+                    # Apply weather factor to probability as well
+                    probability = max(0.0, min(1.0, base_prob * weather_factor))
+
+                    import random
+                    if random.random() <= probability:
+                        observer.add_detection(target.unit_id)
+                # else: beyond visual range, not detected
 
     # ---- Event registration (optional) ----
     def on_state_change(self, callback: Callable[[GameState], None]) -> None:

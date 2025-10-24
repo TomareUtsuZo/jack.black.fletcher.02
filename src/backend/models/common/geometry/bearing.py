@@ -45,6 +45,11 @@ class Bearing:
         return math.radians(self._value)
     
     @property
+    def value(self) -> float:
+        """Alias for degrees to maintain API compatibility."""
+        return self._value
+    
+    @property
     def signed_degrees(self) -> float:
         """Get the bearing in degrees [-180, 180)."""
         value = self._value

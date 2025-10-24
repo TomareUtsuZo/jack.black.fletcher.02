@@ -1,5 +1,6 @@
 import uuid
 from dataclasses import dataclass, field
+from typing import Set
 from src.backend.models.common.geometry.position import Position
 from src.backend.models.common.geometry.nautical_miles import NauticalMiles
 from src.backend.models.common.geometry import bearing_between
@@ -46,6 +47,9 @@ class Unit:
     # Navigation state (optional with defaults)
     movement_bearing_degrees: float = 0.0
     is_currently_moving: bool = False
+
+    # Detection state (computed each tick)
+    detected_unit_ids: Set[uuid.UUID] = field(default_factory=set)
 
     def calculate_detection_probability(self, distance: NauticalMiles) -> float:
         """
@@ -180,3 +184,16 @@ class Unit:
             for key, value in starting_attributes.items():
                 if hasattr(self, key):
                     setattr(self, key, value)  # We'll refine this as needed 
+
+    # --- Detection helpers ---
+    def clear_detections(self) -> None:
+        """Clear the set of currently detected unit IDs."""
+        self.detected_unit_ids.clear()
+
+    def add_detection(self, other_unit_id: uuid.UUID) -> None:
+        """Record detection of another unit by its UUID."""
+        self.detected_unit_ids.add(other_unit_id)
+
+    def remove_detection(self, other_unit_id: uuid.UUID) -> None:
+        """Remove a previously recorded detection if present."""
+        self.detected_unit_ids.discard(other_unit_id)
