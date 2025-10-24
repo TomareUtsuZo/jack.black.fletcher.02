@@ -4,6 +4,7 @@ from typing import Set
 from src.backend.models.common.geometry.position import Position
 from src.backend.models.common.geometry.nautical_miles import NauticalMiles
 from src.backend.models.common.geometry import bearing_between
+from src.backend.models.units.modules import do_movement
 from .unit_type import UnitType
 from .unit_states import UnitState
 
@@ -159,23 +160,10 @@ class Unit:
         return unit
 
     def advance_simulation_time(self, time_delta_hours: float) -> None:
-        """Move the unit forward through time by updating position and triggering behaviors"""
-        if not self.is_currently_moving or self.target_destination is None or self.current_position is None:
-            return
-
-        remaining_distance = self.current_position.distance_to(self.target_destination)
-
-        distance_to_move = self.current_speed_knots.value * time_delta_hours
-
-        if distance_to_move >= remaining_distance.value:
-            self.current_position = self.target_destination
-            self.target_destination = None
-            self.is_currently_moving = False
-            self.movement_bearing_degrees = 0.0
-        else:
-            bearing = bearing_between(self.current_position, self.target_destination)
-            self.current_position = self.current_position.move(bearing, NauticalMiles(distance_to_move))
-            self.movement_bearing_degrees = bearing.value
+        """High-level per-tick update hooks for the unit."""
+        do_movement(self, time_delta_hours)
+        # do_detection(self, time_delta_hours)  # placeholder for future integration
+        # do_attack(self, time_delta_hours)     # placeholder for future integration
 
     def initialize_unit(self, starting_attributes: dict) -> None:
         """Set up unit with initial configuration"""
