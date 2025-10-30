@@ -7,6 +7,7 @@ from src.backend.models.common.time.game_time import GameTime, GameDuration, Gam
 from src.backend.models.common.time.game_scheduler import GameScheduler
 from src.backend.models.game.state import GameState, GameSpeed
 from src.backend.models.units.unit import Unit
+from src.backend.models.units.modules import do_detection
 from src.backend.models.common.time.day_night import DayNightCycle
 from src.backend.models.common.weather import WeatherSystem, WeatherZone
 
@@ -157,11 +158,16 @@ class GameStateMachine:
                     pass
 
     def _update_units_for_tick(self, time_delta_minutes: float) -> None:
+        # Movement step
         for unit in self._units:
             unit.advance_simulation_time(time_delta_minutes / 60)
 
-        # After movement, perform detection based on day/night, moon, and weather
-        self._perform_detection_step()
+        # Detection step (module-based).
+        # NOTE: Integrate environment effects (weather/day-night) here in the future.
+        # Options: (1) precompute effective ranges via WeatherSystem/DayNightCycle and pass
+        # to detection, or (2) extend do_detection to accept time/weather context.
+        for unit in self._units:
+            do_detection(unit, self._units)
 
     def _perform_detection_step(self) -> None:
         """Update each unit's detected targets considering environment and weather."""

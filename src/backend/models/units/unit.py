@@ -4,7 +4,11 @@ from typing import Set
 from src.backend.models.common.geometry.position import Position
 from src.backend.models.common.geometry.nautical_miles import NauticalMiles
 from src.backend.models.common.geometry import bearing_between
-from src.backend.models.units.modules import do_movement
+from src.backend.models.units.modules import (
+    do_movement,
+    calculate_detection_probability as _mod_calculate_detection_probability,
+    will_detect_at_distance as _mod_will_detect_at_distance,
+)
 from .unit_type import UnitType
 from .unit_states import UnitState
 
@@ -67,25 +71,7 @@ class Unit:
         Returns:
             Detection probability as a float between 0.0 and 1.0
         """
-        if distance <= NauticalMiles(0):
-            return 1.0  # 100% detection at zero distance or negative (error case)
-
-        distance_nm = distance.value
-        max_range = self.visual_detection_range.value
-        guaranteed_range = self.guaranteed_detection_range.value
-
-        if distance_nm >= max_range:
-            return 0.0  # 0% detection at or beyond maximum range
-
-        if distance_nm <= guaranteed_range:
-            return 1.0  # 100% detection within guaranteed range
-
-        # Linear decay between guaranteed range and max_range
-        # At guaranteed range: 100%, at max_range: 0%
-        remaining_range = max_range - guaranteed_range
-        distance_from_guarantee = distance_nm - guaranteed_range
-
-        return 1.0 - (distance_from_guarantee / remaining_range)
+        return _mod_calculate_detection_probability(self, distance)
 
     def will_detect_at_distance(self, distance: NauticalMiles) -> bool:
         """
@@ -100,9 +86,7 @@ class Unit:
         Returns:
             True if detection occurs, False otherwise
         """
-        import random
-        probability = self.calculate_detection_probability(distance)
-        return random.random() < probability
+        return _mod_will_detect_at_distance(self, distance)
 
     def __post_init__(self) -> None:
         """Validate that required combat properties are properly set."""
@@ -162,7 +146,6 @@ class Unit:
     def advance_simulation_time(self, time_delta_hours: float) -> None:
         """High-level per-tick update hooks for the unit."""
         do_movement(self, time_delta_hours)
-        # do_detection(self, time_delta_hours)  # placeholder for future integration
         # do_attack(self, time_delta_hours)     # placeholder for future integration
 
     def initialize_unit(self, starting_attributes: dict) -> None:
